@@ -32,6 +32,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          exec > >(tee /tmp/step.log) 2>&1
 
           # without a config noalbs may exit, but the binary itself has to run
           CODE=0
@@ -53,6 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          exec > >(tee /tmp/step.log) 2>&1
 
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           DATE=$(date -u +%Y%m%d)
@@ -64,3 +66,13 @@ jobs:
             docker tag app:test "$IMAGE:$tag"
             docker push "$IMAGE:$tag"
           done
+
+      # show the end of the log directly on the build page
+      - name: Report error
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f /tmp/step.log ]; then
+            LOG=$(tail -n 60 /tmp/step.log | sed 's/%/%25/g' | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Log::$LOG"
+          fi
