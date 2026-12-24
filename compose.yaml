@@ -1,0 +1,7 @@
+services:
+  noalbs:
+    image: ghcr.io/erazor2k/docker-noalbsv2:latest
+    container_name: noalbs
+    restart: unless-stopped
+    volumes:
+      - "./config.json:/noalbs/config.json"

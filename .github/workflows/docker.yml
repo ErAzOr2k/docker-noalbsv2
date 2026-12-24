@@ -1,0 +1,66 @@
+name: Docker Build
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+  schedule:
+    - cron: '45 4 * * 1'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build --pull -t app:test .
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # without a config noalbs may exit, but the binary itself has to run
+          CODE=0
+          docker run --rm app:test timeout 5 ./noalbs || CODE=$?
+          echo "exit code: $CODE"
+          case "$CODE" in
+            125|126|127|132|134|139) exit 1 ;;
+          esac
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # publishes exactly the image that was tested above
+      - name: Publish
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          DATE=$(date -u +%Y%m%d)
+          VERSION=$(docker run --rm app:test cat /noalbs/VERSION | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1)
+          test -n "$VERSION"
+          TAGS="latest $VERSION $VERSION-$DATE"
+
+          for tag in $TAGS; do
+            docker tag app:test "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
