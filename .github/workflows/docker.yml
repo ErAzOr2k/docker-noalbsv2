@@ -64,7 +64,12 @@ jobs:
 
           for tag in $TAGS; do
             docker tag app:test "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
+            # the registry occasionally rejects a push, so try up to three times
+            for try in 1 2 3; do
+              docker push "$IMAGE:$tag" && break
+              test "$try" -lt 3
+              sleep 10
+            done
           done
 
       # show the end of the log directly on the build page
